@@ -2,7 +2,13 @@
 
 A small full-stack dashboard for the supplied 30-day service usage dataset. It uses React, TypeScript, Vite, Express and Recharts. The JSON file in `data/service-usage.json` is the source of truth; the API returns its records without editing them.
 
-Use Node.js 20.19+ or 22.12+ to run the Vite 7 toolchain.
+Use Node.js 20.19+, 22.12+, or 24.x.
+
+## Architecture
+
+- The React and TypeScript frontend is built by Vite and visualizes data with Recharts.
+- Express serves the read-only `GET /api/usage` endpoint from `data/service-usage.json` at the repository root.
+- In development, Vite proxies `/api` to Express on port 4000. In production, the Vercel frontend calls the Render API using `VITE_API_BASE_URL`; the API uses `CORS_ORIGINS` to allow the frontend origin.
 
 ## Run locally
 
@@ -16,6 +22,31 @@ npm run dev
 Open the local URL printed by Vite (normally `http://127.0.0.1:5173`). The single `npm run dev` command starts both the Express API and the Vite frontend. Vite forwards `/api` requests to Express on port 4000.
 
 The read-only dataset endpoint is `GET /api/usage`.
+
+## Production deployment
+
+The frontend and API use the same GitHub repository but deploy as separate services.
+
+### Vercel frontend
+
+- Root directory: repository root
+- Build command: `npm run build:web`
+- Output directory: `dist`
+- Environment variable: `VITE_API_BASE_URL=https://<render-service>.onrender.com` (the API origin, without `/api/usage`)
+
+Vercel reads `VITE_API_BASE_URL` when building the frontend, so create a new deployment after changing it.
+
+### Render API
+
+- Root directory: repository root (leave it blank in Render)
+- Runtime: Node.js 24
+- Build command: `npm ci --include=dev && npm run build:server`
+- Start command: `npm run start:server`
+- Environment variables: `NODE_ENV=production`, `NODE_VERSION=24.22.1`, and `CORS_ORIGINS=https://<vercel-domain>`
+
+Render supplies `PORT`. The server binds to `0.0.0.0` and reads the dataset from the repository root. The health check path is `/api/usage`.
+
+Render free instances can spin down when idle. The frontend keeps its skeleton visible for up to three minutes while the service wakes; after a genuine failure or timeout, the user can retry manually. It does not substitute cached or fabricated metrics.
 
 ## Dashboard behavior
 
@@ -40,4 +71,4 @@ npm run typecheck
 npm run build
 ```
 
-The data-handling tests cover exact duplicate removal, preservation and isolation of the unverified service value, valid-cost exclusion, weighted error rate and null-latency behavior.
+The data-handling tests cover empty input, exact duplicate removal, preservation and isolation of the unverified service value, valid-cost exclusion, weighted error rate, chart gaps, and null-latency behavior. The loading, retry, and browser interaction flow is not covered by automated component tests.

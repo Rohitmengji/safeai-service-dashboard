@@ -21,31 +21,122 @@ import {
 const numberFormat = new Intl.NumberFormat('en-US')
 const currencyFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit' })
+const API_REQUEST_TIMEOUT_MS = 180_000
 
 function formatDate(value: string) {
   return dateFormat.format(new Date(`${value}T00:00:00`))
 }
 
+function LoadingDashboard() {
+  return (
+    <main className="page-shell" aria-busy="true">
+      <header className="topbar">
+        <a className="brand" href="#top" aria-label="SafeAI service health home">
+          <span className="brand-mark" aria-hidden="true"><span /></span>
+          <span>SafeAI</span>
+          <span className="brand-divider">/</span>
+          <span className="brand-section">Service health</span>
+        </a>
+        <div className="topbar-status"><span className="status-dot" /> OPERATIONS OVERVIEW</div>
+      </header>
+
+      <div className="content loading-content" id="top">
+        <p className="loading-status" role="status" aria-live="polite">
+          Waking up the service. This may take a moment…
+        </p>
+        <div className="loading-placeholders" aria-hidden="true">
+          <section className="loading-intro">
+            <div className="loading-intro-copy">
+              <span className="skeleton-block skeleton-eyebrow" />
+              <span className="skeleton-block skeleton-title" />
+              <span className="skeleton-block skeleton-description" />
+            </div>
+            <span className="skeleton-block skeleton-period" />
+          </section>
+          <div className="skeleton-card skeleton-insight">
+            <span className="skeleton-block skeleton-icon" />
+            <div className="skeleton-insight-copy">
+              <span className="skeleton-block skeleton-short" />
+              <span className="skeleton-block skeleton-medium" />
+              <span className="skeleton-block skeleton-long" />
+            </div>
+          </div>
+          <div className="loading-metrics">
+            {[0, 1, 2].map((item) => (
+              <div className="skeleton-card skeleton-metric" key={item}>
+                <span className="skeleton-block skeleton-icon" />
+                <span className="skeleton-block skeleton-medium" />
+                <span className="skeleton-block skeleton-long" />
+              </div>
+            ))}
+          </div>
+          <section className="skeleton-card skeleton-chart">
+            <span className="skeleton-block skeleton-short" />
+            <span className="skeleton-block skeleton-medium" />
+            <div className="skeleton-block skeleton-chart-area" />
+          </section>
+          <section className="skeleton-quality">
+            <span className="skeleton-block skeleton-medium" />
+            <div className="loading-quality-grid">
+              {[0, 1, 2].map((item) => (
+                <div className="skeleton-card skeleton-quality-card" key={item}>
+                  <span className="skeleton-block skeleton-short" />
+                  <span className="skeleton-block skeleton-long" />
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  )
+}
+
 function App() {
   const [records, setRecords] = useState<UsageRecord[] | null>(null)
   const [loadingError, setLoadingError] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
+  const [retryKey, setRetryKey] = useState(0)
   const [selectedService, setSelectedService] = useState(ALL_SERVICES)
 
   useEffect(() => {
     const controller = new AbortController()
+    let isCurrentRequest = true
+    let timedOut = false
+    setIsLoading(true)
+    setLoadingError('')
+
+    const timeoutId = window.setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, API_REQUEST_TIMEOUT_MS)
     const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') ?? ''
     fetch(`${apiBaseUrl}/api/usage`, { signal: controller.signal })
       .then(async (response) => {
-        if (!response.ok) throw new Error('The service usage data could not be loaded.')
-        return response.json() as Promise<UsageRecord[]>
+        if (!response.ok) throw new Error('request failed')
+        const payload: unknown = await response.json()
+        if (!Array.isArray(payload)) throw new Error('invalid response')
+        return payload as UsageRecord[]
       })
-      .then(setRecords)
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === 'AbortError') return
-        setLoadingError(error instanceof Error ? error.message : 'Something went wrong loading the data.')
+      .then((data) => {
+        if (isCurrentRequest) setRecords(data)
       })
-    return () => controller.abort()
-  }, [])
+      .catch(() => {
+        if (!isCurrentRequest || (controller.signal.aborted && !timedOut)) return
+        setLoadingError(timedOut
+          ? 'The service is taking longer than expected. It may still be waking up. Please try again.'
+          : 'We couldn’t connect to the service right now. Please try again.')
+      })
+      .finally(() => {
+        window.clearTimeout(timeoutId)
+        if (isCurrentRequest) setIsLoading(false)
+      })
+    return () => {
+      isCurrentRequest = false
+      window.clearTimeout(timeoutId)
+      controller.abort()
+    }
+  }, [retryKey])
 
   const analysis = useMemo(() => (records ? analyzeUsage(records) : null), [records])
   const filteredRecords = useMemo(
@@ -57,10 +148,13 @@ function App() {
     () => (analysis ? getSearchInsight(analysis.uniqueRecords) : null),
     [analysis],
   )
-
-  if (!records && !loadingError) {
-    return <main className="page-shell"><p className="loading-state" role="status">Loading service usage…</p></main>
+  const retryConnection = () => {
+    setIsLoading(true)
+    setLoadingError('')
+    setRetryKey((current) => current + 1)
   }
+
+  if (isLoading) return <LoadingDashboard />
 
   if (loadingError || !analysis) {
     return (
@@ -68,8 +162,21 @@ function App() {
         <section className="error-state" role="alert">
           <span className="eyebrow">DATA CONNECTION</span>
           <h1>We couldn’t load service usage.</h1>
-          <p>{loadingError || 'No usage data was returned by the API.'}</p>
-          <p>Start the app from the project root with <code>npm run dev</code>.</p>
+          <p>{loadingError || 'Service usage is unavailable right now. Please try again.'}</p>
+          <button className="retry-button" type="button" onClick={retryConnection}>Retry connection</button>
+        </section>
+      </main>
+    )
+  }
+
+  if (records !== null && records.length === 0) {
+    return (
+      <main className="page-shell">
+        <section className="empty-state" aria-labelledby="empty-title">
+          <span className="eyebrow">DATA CONNECTION</span>
+          <h1 id="empty-title">There’s no service usage data yet.</h1>
+          <p role="status">The service returned an empty dataset. You can check again in a moment.</p>
+          <button className="retry-button" type="button" onClick={retryConnection}>Check again</button>
         </section>
       </main>
     )

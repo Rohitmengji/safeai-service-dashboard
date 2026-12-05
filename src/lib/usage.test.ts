@@ -10,6 +10,22 @@ const sample: UsageRecord[] = [
 ]
 
 describe('service usage analysis', () => {
+  it('handles an empty dataset without inventing records or latency points', () => {
+    const result = analyzeUsage([])
+
+    expect(result.uniqueRecords).toEqual([])
+    expect(result.serviceOptions).toEqual([])
+    expect(getMetrics(result.uniqueRecords)).toEqual({
+      requests: 0,
+      errors: 0,
+      errorRate: 0,
+      validCost: 0,
+      excludedCosts: 0,
+      recordCount: 0,
+    })
+    expect(getDailyLatency(result.uniqueRecords)).toEqual([])
+  })
+
   it('removes exact duplicates from calculations while retaining raw input and isolating unverified services', () => {
     const result = analyzeUsage(sample)
     const filteredPayments = filterRecords(result.uniqueRecords, 'payments-api')

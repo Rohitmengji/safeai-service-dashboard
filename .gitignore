@@ -2,7 +2,13 @@ node_modules/
 dist/
 server-dist/
 coverage/
+.vercel/
+.idea/
+.vscode/
 *.tsbuildinfo
+*.log
+*.swp
+*.swo
 .DS_Store
 .env*
 .npmrc
