@@ -28,6 +28,27 @@ function isUsageRecord(value: unknown): value is UsageRecord {
 const app = express()
 const port = Number(process.env.PORT ?? 4000)
 const datasetPath = resolve(process.cwd(), 'data/service-usage.json')
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGINS ?? '').split(',').map((origin) => origin.trim()).filter(Boolean),
+)
+
+app.use((request, response, next) => {
+  const origin = request.get('origin')
+
+  if (origin && allowedOrigins.has(origin)) {
+    response.setHeader('Access-Control-Allow-Origin', origin)
+    response.setHeader('Vary', 'Origin')
+    response.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
+    response.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+  }
+
+  if (request.method === 'OPTIONS') {
+    response.sendStatus(!origin || allowedOrigins.has(origin) ? 204 : 403)
+    return
+  }
+
+  next()
+})
 
 app.get('/api/usage', async (_request, response) => {
   try {
@@ -46,6 +67,6 @@ app.get('/api/usage', async (_request, response) => {
   }
 })
 
-app.listen(port, () => {
+app.listen(port, '0.0.0.0', () => {
   console.log(`SafeAI API listening at http://localhost:${port}`)
 })

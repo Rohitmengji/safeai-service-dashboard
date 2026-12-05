@@ -33,7 +33,8 @@ function App() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetch('/api/usage', { signal: controller.signal })
+    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') ?? ''
+    fetch(`${apiBaseUrl}/api/usage`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('The service usage data could not be loaded.')
         return response.json() as Promise<UsageRecord[]>

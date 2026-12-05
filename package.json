@@ -7,7 +7,10 @@
     "dev": "concurrently -k -n api,web -c cyan,green \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "tsx watch server/index.ts",
     "dev:web": "vite",
-    "build": "tsc -b && vite build",
+    "build:web": "tsc -b && vite build",
+    "build:server": "tsc -p tsconfig.server.build.json",
+    "build": "npm run build:web && npm run build:server",
+    "start:server": "node server-dist/index.js",
     "typecheck": "tsc -b --pretty",
     "test": "vitest run"
   },

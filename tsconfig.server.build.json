@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.server.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "./server-dist",
+    "rootDir": "./server",
+    "tsBuildInfoFile": "./server-dist/tsconfig.tsbuildinfo"
+  },
+  "include": ["server"]
+}
