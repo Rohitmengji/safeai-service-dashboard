@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+.env*
+.npmrc
+.netrc
+.aws/
+.ssh/
+credentials*
+secrets*
+*.pem
+*.key
+*.p12
+*.pfx
